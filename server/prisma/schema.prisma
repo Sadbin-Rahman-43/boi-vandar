@@ -1,0 +1,200 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  SELLER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum TokenTransactionType {
+  PURCHASE
+  UNLOCK
+  REFUND
+}
+
+model User {
+  id            String              @id @default(uuid())
+  name          String
+  email         String              @unique
+  passwordHash  String
+  role          UserRole            @default(USER)
+  tokenBalance  Int                 @default(0)
+  createdAt     DateTime            @default(now())
+  reviews       Review[]
+  orders        Order[]
+  cart          Cart?
+  wishlist      WishlistItem[]
+  soldBooks     Book[]              @relation("SellerBooks")
+  tokenTxns     TokenTransaction[]
+  unlockedChaps UnlockedChapter[]
+  adminLogs     AdminLog[]          @relation("AdminActions")
+}
+
+model Category {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  books       Book[]
+}
+
+model Book {
+  id            String     @id @default(uuid())
+  title         String
+  author        String
+  description   String
+  price         Decimal    @db.Decimal(10, 2)
+  stock         Int        @default(0)
+  pageCount     Int?
+  coverImage    String?
+  isbn          String?
+  salesCount    Int        @default(0)
+  avgRating     Float      @default(0)
+  categoryId    String
+  sellerId      String
+  createdAt     DateTime   @default(now())
+  category      Category   @relation(fields: [categoryId], references: [id])
+  seller        User       @relation("SellerBooks", fields: [sellerId], references: [id])
+  chapters      Chapter[]
+  reviews       Review[]
+  cartItems     CartItem[]
+  wishlistItems WishlistItem[]
+  orderItems    OrderItem[]
+}
+
+model Chapter {
+  id             String            @id @default(uuid())
+  bookId         String
+  title          String
+  chapterNumber  Int
+  content        String?
+  contentSummary String?
+  isEarlyAccess  Boolean           @default(false)
+  tokenCost      Int               @default(0)
+  unlocksAt      DateTime?
+  book           Book              @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  unlockedBy     UnlockedChapter[]
+}
+
+model Review {
+  id        String   @id @default(uuid())
+  bookId    String
+  userId    String
+  rating    Int      // 1-5
+  comment   String
+  createdAt DateTime @default(now())
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Cart {
+  id        String     @id @default(uuid())
+  userId    String     @unique
+  createdAt DateTime   @default(now())
+  user      User       @relation(fields: [userId], references: [id])
+  items     CartItem[]
+}
+
+model CartItem {
+  id       String @id @default(uuid())
+  cartId   String
+  bookId   String
+  quantity Int    @default(1)
+  cart     Cart   @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  book     Book   @relation(fields: [bookId], references: [id])
+}
+
+model WishlistItem {
+  id        String   @id @default(uuid())
+  userId    String
+  bookId    String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book      Book     @relation(fields: [bookId], references: [id])
+  @@unique([userId, bookId])
+}
+
+model Order {
+  id              String      @id @default(uuid())
+  userId          String
+  totalAmount     Decimal     @db.Decimal(10, 2)
+  status          OrderStatus @default(PENDING)
+  shippingAddress String?
+  createdAt       DateTime    @default(now())
+  user            User        @relation(fields: [userId], references: [id])
+  items           OrderItem[]
+}
+
+model OrderItem {
+  id              String  @id @default(uuid())
+  orderId         String
+  bookId          String
+  quantity        Int
+  priceAtPurchase Decimal @db.Decimal(10, 2)
+  order           Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  book            Book    @relation(fields: [bookId], references: [id])
+}
+
+model TokenTransaction {
+  id        String               @id @default(uuid())
+  userId    String
+  amount    Int
+  type      TokenTransactionType
+  createdAt DateTime             @default(now())
+  user      User                 @relation(fields: [userId], references: [id])
+}
+
+model UnlockedChapter {
+  id         String   @id @default(uuid())
+  userId     String
+  chapterId  String
+  unlockedAt DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id])
+  chapter    Chapter  @relation(fields: [chapterId], references: [id])
+  @@unique([userId, chapterId])
+}
+
+model DiscountCode {
+  id         String    @id @default(uuid())
+  code       String    @unique
+  percentage Int
+  expiresAt  DateTime?
+  usageLimit Int?
+  timesUsed  Int       @default(0)
+  isActive   Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+}
+
+model FridaySale {
+  id                 String   @id @default(uuid())
+  name               String
+  discountPercentage Int
+  startDate          DateTime
+  endDate            DateTime
+  isActive           Boolean  @default(true)
+}
+
+model AdminLog {
+  id         String   @id @default(uuid())
+  adminId    String
+  action     String
+  targetType String
+  targetId   String
+  details    String?
+  createdAt  DateTime @default(now())
+  admin      User     @relation("AdminActions", fields: [adminId], references: [id])
+}
